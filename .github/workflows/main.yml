@@ -7,8 +7,47 @@ on:
     branches: [ main, master ]
 
 jobs:
+  train:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+    
+    - name: Train Linear Regression
+      run: |
+        echo "Training Linear Regression model..."
+        python linear_regression.py
+    
+    - name: Train Decision Tree
+      run: |
+        echo "Training Decision Tree model..."
+        python decision_tree.py
+    
+    - name: Train Random Forest
+      run: |
+        echo "Training Random Forest model..."
+        python random_forest.py
+    
+    - name: Upload trained models
+      uses: actions/upload-artifact@v3
+      with:
+        name: trained-models
+        path: models/
+
   test:
     runs-on: ubuntu-latest
+    needs: train
     
     steps:
     - name: Checkout code
@@ -25,6 +64,12 @@ jobs:
         pip install -r requirements.txt
         pip install pytest
     
+    - name: Download trained models
+      uses: actions/download-artifact@v3
+      with:
+        name: trained-models
+        path: models/
+    
     - name: Verify file structure
       run: |
         ls -la
@@ -35,26 +80,30 @@ jobs:
         test -f random_forest.py && echo "✓ random_forest.py exists"
         test -f app.py && echo "✓ app.py exists"
     
-    - name: Train models
-      run: |
-        echo "Training Linear Regression..."
-        python linear_regression.py
-        echo "Training Decision Tree..."
-        python decision_tree.py
-        echo "Training Random Forest..."
-        python random_forest.py
-    
     - name: Test Flask app
       run: |
         python -c "import app; print('Flask app imported successfully')"
+    
+    - name: Test model files exist
+      run: |
+        echo "Verifying trained models..."
+        test -f models/linear_regression_model.pkl && echo "✓ Linear Regression model exists"
+        test -f models/decision_tree_model.pkl && echo "✓ Decision Tree model exists"
+        test -f models/random_forest_model.pkl && echo "✓ Random Forest model exists"
 
-  docker:
+  build:
     runs-on: ubuntu-latest
     needs: test
     
     steps:
     - name: Checkout code
       uses: actions/checkout@v3
+    
+    - name: Download trained models
+      uses: actions/download-artifact@v3
+      with:
+        name: trained-models
+        path: models/
     
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v2
@@ -63,7 +112,7 @@ jobs:
       run: |
         docker build -t weather-prediction:latest .
     
-    - name: Test Docker image
+    - name: Verify Docker image
       run: |
         echo "Docker image built successfully!"
         docker images | grep weather-prediction
